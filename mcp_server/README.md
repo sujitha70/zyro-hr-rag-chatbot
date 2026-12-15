@@ -69,6 +69,12 @@ Add this to the host's config (Claude Desktop example, `claude_desktop_config.js
 
 Drop the `env` block to use the bundled SQLite sample.
 
+## MCP SDK versions
+
+The SDK renamed `FastMCP` to `MCPServer` in version 2. `server.py` imports
+either name, so it runs on both 1.x and 2.x. Nothing is pinned beyond
+`mcp>=1.2.0`.
+
 ## Files
 
 | File | Purpose |
@@ -78,6 +84,7 @@ Drop the `env` block to use the bundled SQLite sample.
 | `sql/schema.sql` | Tables. Portable SQL, runs on Postgres and SQLite. |
 | `sql/seed.sql` | Five employees, eight policies, ten leave balances. |
 | `requirements-mcp.txt` | `mcp` and `psycopg` (server only). |
+| `tests/test_mcp_server.py` | Starts the server and calls it over stdio. |
 
 The Streamlit app imports `pg_tools.py` directly, so the demo panel and the
 tests use exactly the same checks the MCP server uses, without needing the

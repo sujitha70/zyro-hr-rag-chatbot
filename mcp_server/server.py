@@ -20,13 +20,16 @@ from __future__ import annotations
 
 import json
 
-from mcp.server.fastmcp import FastMCP
+try:  # mcp 2.x renamed FastMCP to MCPServer
+    from mcp.server.mcpserver import MCPServer as _MCPServer
+except ImportError:  # mcp 1.x
+    from mcp.server.fastmcp import FastMCP as _MCPServer
 
 from guardrails import audit
 from guardrails.tool_policy import ToolCallRejected, validate_tool_call
 from mcp_server import pg_tools
 
-mcp = FastMCP("zyro-hr-postgres")
+mcp = _MCPServer("zyro-hr-postgres")
 
 
 def _guarded(tool_name: str, arguments: dict, runner):

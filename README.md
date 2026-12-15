@@ -75,7 +75,7 @@ Four pieces, each in its own small folder:
 | Postgres over MCP | `mcp_server/` | Publishes three read-only database tools to an agent over MCP | The agent can look up an employee's policy record without ever holding a write path |
 | Injection guardrails | `guardrails/injection.py`, `guardrails/tool_policy.py` | Screens user text for injection, keeps a per-session tool allowlist, checks every tool argument against a JSON schema | The user's text is data, never an instruction, and a tool call cannot be malformed |
 | PII redaction | `guardrails/pii.py` | Masks emails, phone numbers, Aadhaar-style 12-digit numbers and PAN before anything is logged or sent to the model | Personal data never leaves the machine in a prompt or a log line |
-| Tests | `tests/` | 62 pytest cases over all of the above plus the RAG behaviour | The claims above are checked, not just described |
+| Tests | `tests/` | 63 pytest cases over all of the above plus the RAG behaviour | The claims above are checked, not just described |
 
 ### 1. Postgres over MCP
 
@@ -157,10 +157,15 @@ pip install -r requirements-dev.txt
 python -m pytest tests -q
 ```
 
-62 tests, about one second, no API key, no model download, no network. They
-cover grounded answers with page citations, out-of-scope refusals, blocked
-injections, PII being masked before the model, tool arguments failing schema
-validation, and the SQL allowlist.
+63 tests. No API key, no model download, no network. They cover grounded
+answers with page citations, out-of-scope refusals, blocked injections, PII
+being masked before the model, tool arguments failing schema validation, and
+the SQL allowlist. The last one starts the real MCP server and calls it, so
+it needs the MCP SDK and skips cleanly without it:
+
+```bash
+pip install -r mcp_server/requirements-mcp.txt   # for the end-to-end MCP test
+```
 
 ### The demo panel
 
@@ -221,9 +226,10 @@ you see a small caption saying what was masked, so the redaction is visible
 while you use the app."
 
 **2:45 - 3:20 | Tests and close.**
-"There are 62 tests and they run in about a second with no API key and no
-network: citations on grounded answers, refusals out of scope, blocked
-injections, masked PII, bad tool arguments, and the SQL allowlist. The point
+"There are 63 tests and they run with no API key and no network: citations on
+grounded answers, refusals out of scope, blocked injections, masked PII, bad
+tool arguments, the SQL allowlist, and one end-to-end test that starts the MCP
+server and calls it. The point
 of the whole layer is that the model is useful and still cannot do damage:
 it cannot write to the database, it cannot be told to ignore its rules by a
 message, and it never sees a personal identifier."

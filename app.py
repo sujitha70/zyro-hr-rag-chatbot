@@ -1,8 +1,10 @@
+import hashlib
 import json
 import os
 from pathlib import Path
 
 import streamlit as st
+import streamlit.components.v1 as components
 from langchain_community.document_loaders import PyPDFLoader
 from langchain_community.vectorstores import FAISS
 from langchain_core.output_parsers import StrOutputParser
@@ -23,6 +25,7 @@ from guardrails.tool_policy import (
     describe_tools,
     validate_tool_call,
 )
+import voice
 from mcp_server import pg_tools
 from rag_core import REFUSAL, answer_question
 
@@ -183,6 +186,8 @@ build_chain()
 # Replay history
 for msg in st.session_state.messages:
     with st.chat_message(msg["role"]):
+        if msg.get("via") == "voice":
+            st.caption("🎤 asked by voice")
         if msg.get("pii"):
             st.caption("🔒 PII masked before the model saw this: " + ", ".join(msg["pii"]))
         st.markdown(msg["content"])
@@ -190,6 +195,71 @@ for msg in st.session_state.messages:
             if msg.get("blocked"):
                 st.caption("🚫 Blocked by the input screen: " + "; ".join(msg.get("reasons", [])))
             show_sources(msg.get("sources", []))
+            # Spoken once per new answer: the flag is cleared as soon as the
+            # speech component has been rendered.
+            if msg.get("speak"):
+                components.html(voice.speech_html(msg["content"]), height=0)
+                msg["speak"] = False
+
+# ---------------------------------------------------------------- voice in
+# A recording is transcribed with Groq Whisper (the same GROQ_API_KEY the
+# chat model uses), and the transcript then goes through exactly the same
+# pipeline as a typed question: input screen, PII mask, retrieval, citations.
+# The answer is spoken back by the browser's own speech engine.
+st.markdown("**🎤 Ask by voice**")
+voice_col, replay_col = st.columns([2, 1])
+with voice_col:
+    recording = st.audio_input(
+        "Record your question, then wait a moment",
+        key="voice_question",
+        label_visibility="collapsed",
+    )
+with replay_col:
+    st.write("")
+    replay = st.button("🔊 Play the last answer")
+
+if replay and st.session_state.messages and st.session_state.messages[-1]["role"] == "assistant":
+    st.session_state.messages[-1]["speak"] = True
+    st.rerun()
+
+if recording is not None:
+    digest = hashlib.md5(recording.getvalue()).hexdigest()
+    if st.session_state.get("voice_digest") != digest:
+        st.session_state["voice_digest"] = digest
+        with st.spinner("Transcribing your question..."):
+            try:
+                transcript = voice.transcribe_audio(
+                    recording.getvalue(), getattr(recording, "name", "question.wav")
+                )
+            except voice.TranscriptionError as exc:
+                st.error(str(exc))
+                transcript = ""
+
+        if transcript:
+            with st.spinner("Checking the message, then searching policies..."):
+                try:
+                    answer, sources, info = ask(transcript)
+                except Exception as exc:
+                    answer, sources, info = f"Sorry, something went wrong: {str(exc)[:200]}", [], {}
+            st.session_state.messages.append(
+                {
+                    "role": "user",
+                    "content": transcript,
+                    "via": "voice",
+                    "pii": [item["type"] for item in info.get("pii", [])],
+                }
+            )
+            st.session_state.messages.append(
+                {
+                    "role": "assistant",
+                    "content": answer,
+                    "sources": sources,
+                    "blocked": info.get("blocked", False),
+                    "reasons": info.get("reasons", []),
+                    "speak": True,
+                }
+            )
+            st.rerun()
 
 # New question
 if question := st.chat_input("Ask an HR policy question..."):

@@ -159,15 +159,15 @@ body{ color:var(--ink); }
 """
 
 
-def hero(title: str, pitch: str, badges) -> str:
-    """The gradient header: product name, one-line pitch, stack badges."""
-    chips = "".join(f'<span class="zyro-badge">{html.escape(str(b))}</span>' for b in badges)
+def hero(title: str, pitch: str, badges=None) -> str:
+    """The header: product name and one line. Badges are optional."""
+    chips = "".join(f'<span class="zyro-badge">{html.escape(str(b))}</span>' for b in (badges or []))
+    badge_row = f'<div class="zyro-badges">{chips}</div>' if chips else ""
     return f"""
 <div class="zyro-hero">
-  <div class="zyro-eyebrow">Zyro Dynamics &middot; People Operations</div>
   <h1>{html.escape(title)}</h1>
   <p>{html.escape(pitch)}</p>
-  <div class="zyro-badges">{chips}</div>
+  {badge_row}
 </div>
 """
 

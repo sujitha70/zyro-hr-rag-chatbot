@@ -26,9 +26,9 @@ html, body, [class*="st-"], p, li, label, input, textarea, button{
   font-family: ui-sans-serif, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 body{ color:var(--ink); }
-#MainMenu, footer, [data-testid="stStatusWidget"]{ visibility:hidden; }
+#MainMenu, footer, [data-testid="stStatusWidget"], [data-testid="stToolbar"]{ visibility:hidden; }
 [data-testid="stHeader"]{ background:transparent; }
-.block-container{ max-width:1120px; padding-top:1.2rem; padding-bottom:6.5rem; }
+.block-container{ max-width:1120px; padding-top:1.6rem; padding-bottom:6.5rem; }
 
 /* ---------- hero ---------- */
 .zyro-hero{
@@ -121,14 +121,24 @@ body{ color:var(--ink); }
   font-weight:600; padding:.4rem .9rem;
 }
 .stButton>button:hover{ background:var(--soft); border-color:#c7ccf7; color:#312e81; }
-[data-testid="stTabs"] [data-baseweb="tab-list"]{
-  gap:6px; background:#eceef7; padding:5px; border-radius:14px; flex-wrap:wrap;
+/* tabs: Streamlit 1.5x uses react-aria (role=tablist / role=tab) */
+[data-testid="stTabs"] [role="tablist"]{
+  gap:6px; background:#eceef7; padding:5px; border-radius:14px;
+  flex-wrap:wrap; border:none;
 }
-[data-testid="stTabs"] [data-baseweb="tab"]{
+[data-testid="stTabs"] [role="tab"]{
   border-radius:10px; padding:.45rem .85rem; font-weight:600; font-size:.86rem;
+  color:#4b5563; background:transparent; border:none; box-shadow:none;
 }
-[data-testid="stTabs"] [aria-selected="true"]{ background:#fff; color:var(--accent); }
-[data-testid="stTabs"] [data-baseweb="tab-highlight"]{ display:none; }
+[data-testid="stTabs"] [role="tab"][aria-selected="true"]{
+  background:#fff; color:var(--accent);
+  box-shadow:0 1px 2px rgba(15,23,42,.08), 0 6px 14px -10px rgba(15,23,42,.4);
+}
+[data-testid="stTabs"] [data-baseweb="tab-highlight"],
+[data-testid="stTabs"] [role="tablist"] > div[class*="highlight"]{ display:none; }
+/* older Streamlit (baseweb) fallback */
+[data-testid="stTabs"] [data-baseweb="tab-list"]{ gap:6px; background:#eceef7; padding:5px; border-radius:14px; }
+[data-testid="stTabs"] [data-baseweb="tab"]{ border-radius:10px; padding:.45rem .85rem; font-weight:600; }
 [data-testid="stCode"] pre, pre{ border-radius:12px; }
 [data-testid="stChatInput"]{ border-radius:16px; }
 

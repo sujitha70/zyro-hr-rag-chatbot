@@ -218,6 +218,12 @@ with replay_col:
     st.write("")
     replay = st.button("🔊 Play the last answer")
 
+st.caption(
+    "The answer is read out by your browser. If the recorder says it hit an "
+    "error, the page has no microphone access: allow the microphone, or type "
+    "the question below."
+)
+
 if replay and st.session_state.messages and st.session_state.messages[-1]["role"] == "assistant":
     st.session_state.messages[-1]["speak"] = True
     st.rerun()

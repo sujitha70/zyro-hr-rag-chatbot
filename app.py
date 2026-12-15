@@ -39,7 +39,9 @@ SHOW_CITATIONS = True  # show the "Source Citations" expander under each grounde
 st.set_page_config(
     page_title="Zyro Dynamics HR Assistant",
     page_icon="💬",
-    initial_sidebar_state="expanded",
+    # "auto" keeps the sidebar open on a laptop and collapsed on a phone,
+    # where it would otherwise cover the whole page.
+    initial_sidebar_state="auto",
 )
 st.markdown(ui.CSS, unsafe_allow_html=True)
 

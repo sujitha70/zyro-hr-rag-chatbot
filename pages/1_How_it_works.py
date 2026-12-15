@@ -21,6 +21,8 @@ st.set_page_config(
     initial_sidebar_state="auto",
 )
 st.markdown(ui.CSS, unsafe_allow_html=True)
+# the single quiet link that swaps the two pages
+st.markdown(ui.top_nav("how"), unsafe_allow_html=True)
 
 st.markdown(
     ui.hero(

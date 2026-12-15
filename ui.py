@@ -27,6 +27,13 @@ html, body, [class*="st-"], p, li, label, input, textarea, button{
 }
 body{ color:var(--ink); }
 #MainMenu, footer, [data-testid="stStatusWidget"], [data-testid="stToolbar"]{ visibility:hidden; }
+/* The page list Streamlit adds for the second page is hidden: the only
+   navigation is the one quiet link in the top-right corner (.zyro-nav). */
+[data-testid="stSidebarNav"]{ display:none; }
+.zyro-navwrap{ display:flex; justify-content:flex-end; margin:-4px 0 4px 0; }
+.zyro-nav{ font-size:.9rem; color:#1d4ed8; text-decoration:none; padding:7px 14px;
+  border:1px solid #e5e7eb; border-radius:999px; background:#ffffff; }
+.zyro-nav:hover{ background:#f8fafc; border-color:#cbd5e1; }
 [data-testid="stHeader"]{ background:transparent; }
 .block-container{ max-width:1120px; padding-top:1.6rem; padding-bottom:6.5rem; }
 
@@ -211,3 +218,16 @@ def sidebar_list(items) -> str:
 
 def sidebar_note(text: str) -> str:
     return f'<p class="zyro-side-note">{html.escape(text)}</p>'
+
+
+def top_nav(active: str) -> str:
+    """The app's only navigation: one quiet pill in the top-right corner.
+
+    "chat" points at the How it works page, "how" points back at the chat.
+    Plain links, because the two pages are real Streamlit pages.
+    """
+    if active == "chat":
+        label, href = "How it works", "/How_it_works"
+    else:
+        label, href = "\u2190 Back to chat", "/"
+    return f'<div class="zyro-navwrap"><a class="zyro-nav" href="{href}">{label}</a></div>'

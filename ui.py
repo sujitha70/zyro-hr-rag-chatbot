@@ -17,7 +17,7 @@ ACCENT = "#4f46e5"
 CSS = """
 <style>
 :root{
-  --ink:#0f172a; --muted:#5b6478; --line:#e5e7ef; --bg:#f5f6fb;
+  --ink:#0b1220; --muted:#475569; --line:#e5e7ef; --bg:#f5f6fb;
   --accent:#4f46e5; --accent-2:#7c3aed; --soft:#eef0ff;
   --ok:#0f766e; --warn:#b45309; --bad:#b91c1c;
 }
@@ -63,17 +63,38 @@ body{ color:var(--ink); }
   color:#eef2ff; padding:5px 11px; border-radius:999px; font-size:.75rem; font-weight:600;
 }
 
+/* ---------- text colour ----------
+   Streamlit's own container styles were washing headings out to a light grey,
+   so every text element that matters gets an explicit colour here. Headings
+   are near-black, body text dark grey, captions muted but still readable. */
+[data-testid="stMarkdownContainer"] h1,
+[data-testid="stMarkdownContainer"] h2,
+[data-testid="stMarkdownContainer"] h3,
+[data-testid="stMarkdownContainer"] h4,
+[data-testid="stMarkdownContainer"] h5,
+[data-testid="stMarkdownContainer"] h6,
+[data-testid="stMarkdownContainer"] strong,
+[data-testid="stMarkdownContainer"] b{ color:#0b1220; }
+[data-testid="stMarkdownContainer"] p,
+[data-testid="stMarkdownContainer"] li,
+[data-testid="stMarkdownContainer"] td,
+[data-testid="stMarkdownContainer"] th,
+[data-testid="stText"], [data-testid="stExpander"] summary,
+[data-testid="stWidgetLabel"] label, [data-testid="stCaptionContainer"]{ color:#1f2937; }
+[data-testid="stCaptionContainer"], .stCaption{ color:#475569; }
+[data-testid="stExpander"] summary p{ color:#0b1220; font-weight:600; }
+
 /* ---------- sections and cards ---------- */
 .zyro-section{ display:flex; align-items:center; gap:10px; margin:26px 0 6px; }
 .zyro-section .dot{ width:9px; height:9px; border-radius:50%; background:var(--accent); flex:0 0 auto; }
-.zyro-section h2{ margin:0; font-size:1.1rem; font-weight:750; letter-spacing:-.01em; }
-.zyro-lead{ color:var(--muted); font-size:.92rem; line-height:1.55; margin:0 0 14px; max-width:74ch; }
+.zyro-section h2{ margin:0; font-size:1.1rem; font-weight:750; letter-spacing:-.01em; color:#0b1220; }
+.zyro-lead{ color:#475569; font-size:.92rem; line-height:1.55; margin:0 0 14px; max-width:74ch; }
 .zyro-card{
   background:#fff; border:1px solid var(--line); border-radius:16px; padding:16px 18px;
   box-shadow:0 1px 2px rgba(15,23,42,.05), 0 12px 30px -22px rgba(15,23,42,.3); margin-bottom:14px;
 }
-.zyro-card .zyro-card-h{ font-weight:700; font-size:.94rem; margin-bottom:4px; }
-.zyro-card .zyro-card-b{ color:var(--muted); font-size:.9rem; line-height:1.55; margin:0; }
+.zyro-card .zyro-card-h{ color:#0b1220; font-weight:750; font-size:.96rem; margin-bottom:4px; }
+.zyro-card .zyro-card-b{ color:#334155; font-size:.9rem; line-height:1.55; margin:0; }
 
 /* ---------- chat ---------- */
 [data-testid="stChatMessage"]{
@@ -121,10 +142,10 @@ body{ color:var(--ink); }
 [data-testid="stSidebar"]{ background:#fff; border-right:1px solid var(--line); }
 [data-testid="stSidebar"] .block-container{ padding-top:1.3rem; }
 .zyro-side-title{ font-weight:800; font-size:1.02rem; letter-spacing:-.01em; margin-bottom:.3rem; }
-.zyro-emptyhint{ text-align:center; color:#94a3b8; font-size:.86rem; margin:.2rem 0 .5rem; }
-.zyro-side-note{ color:var(--muted); font-size:.86rem; line-height:1.55; margin:0; }
+.zyro-emptyhint{ text-align:center; color:#64748b; font-size:.86rem; margin:.2rem 0 .5rem; }
+.zyro-side-note{ color:#475569; font-size:.86rem; line-height:1.55; margin:0; }
 .zyro-side-h{
-  font-size:.68rem; letter-spacing:.13em; text-transform:uppercase; color:#8b93a7;
+  font-size:.68rem; letter-spacing:.13em; text-transform:uppercase; color:#475569;
   font-weight:800; margin:1.15rem 0 .45rem;
 }
 .zyro-side-list{ margin:0; padding-left:1.05rem; color:#374151; font-size:.87rem; line-height:1.5; }
@@ -143,7 +164,7 @@ body{ color:var(--ink); }
 }
 [data-testid="stTabs"] [role="tab"]{
   border-radius:10px; padding:.45rem .85rem; font-weight:600; font-size:.86rem;
-  color:#4b5563; background:transparent; border:none; box-shadow:none;
+  color:#374151; background:transparent; border:none; box-shadow:none;
 }
 [data-testid="stTabs"] [role="tab"][aria-selected="true"]{
   background:#fff; color:var(--accent);

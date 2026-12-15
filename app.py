@@ -30,7 +30,7 @@ from rag_core import REFUSAL, answer_question
 # PDFs sit in the repo root, next to this file
 PDF_DIR = Path(__file__).parent
 EMBED_MODEL = "BAAI/bge-small-en-v1.5"
-SHOW_CITATIONS = False  # set to True to show the "Source Citations" expander
+SHOW_CITATIONS = True  # show the "Source Citations" expander under each grounded answer
 
 st.set_page_config(page_title="Zyro Dynamics HR Assistant", page_icon="💬")
 

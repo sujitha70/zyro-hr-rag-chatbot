@@ -7,6 +7,8 @@
 ![Streamlit](https://img.shields.io/badge/UI-Streamlit-FF4B4B?logo=streamlit&logoColor=white)
 ![LangSmith](https://img.shields.io/badge/Observability-LangSmith-orange)
 
+**Live demo:** https://zyro-hr-rag-chatbot.streamlit.app
+
 An AI-powered **Retrieval-Augmented Generation (RAG)** HR Help Desk built for **Zyro Dynamics**. This assistant answers employee queries across **11 official HR policy documents** with strict factual grounding, page-level source citations, and automated out-of-scope refusal guardrails.
 
 ---

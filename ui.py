@@ -30,6 +30,9 @@ body{ color:var(--ink); }
 /* The page list Streamlit adds for the second page is hidden: the only
    navigation is the one quiet link in the top-right corner (.zyro-nav). */
 [data-testid="stSidebarNav"]{ display:none; }
+/* Streamlit's owner-only "Manage app" button sits over the message box on a
+   phone. A visitor never sees it, so hide it and let the recording match. */
+[data-testid="stAppDeployButton"], #manage-app-button{ display:none !important; }
 .zyro-navwrap{ display:flex; justify-content:flex-end; margin:-4px 0 4px 0; }
 .zyro-nav{ font-size:.9rem; color:#1d4ed8; text-decoration:none; padding:7px 14px;
   border:1px solid #e5e7eb; border-radius:999px; background:#ffffff; }
@@ -106,14 +109,19 @@ body{ color:var(--ink); }
   padding:.75rem 1rem .4rem; margin:0 0 .55rem;
   box-shadow:0 1px 2px rgba(15,23,42,.04), 0 14px 30px -26px rgba(15,23,42,.4);
 }
-.zyro-voicebar .vh{ display:flex; align-items:center; gap:8px; font-weight:700; font-size:.86rem; }
+.zyro-voicebar .vh{ display:flex; align-items:center; gap:8px; font-weight:700; font-size:.86rem; white-space:nowrap; }
 .zyro-voicebar .vh .hint{ font-weight:500; color:var(--muted); font-size:.8rem; }
+/* On a phone the label and its hint stack instead of squeezing the label. */
+@media (max-width:640px){
+  .zyro-voicebar .vh{ flex-direction:column; align-items:flex-start; gap:2px; white-space:normal; }
+}
 [data-testid="stAudioInput"]{ background:#f8f9ff; border:1px solid #e3e6f7; border-radius:14px; }
 
 /* ---------- sidebar ---------- */
 [data-testid="stSidebar"]{ background:#fff; border-right:1px solid var(--line); }
 [data-testid="stSidebar"] .block-container{ padding-top:1.3rem; }
 .zyro-side-title{ font-weight:800; font-size:1.02rem; letter-spacing:-.01em; margin-bottom:.3rem; }
+.zyro-emptyhint{ text-align:center; color:#94a3b8; font-size:.86rem; margin:.2rem 0 .5rem; }
 .zyro-side-note{ color:var(--muted); font-size:.86rem; line-height:1.55; margin:0; }
 .zyro-side-h{
   font-size:.68rem; letter-spacing:.13em; text-transform:uppercase; color:#8b93a7;

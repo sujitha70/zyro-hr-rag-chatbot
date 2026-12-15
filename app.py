@@ -284,6 +284,16 @@ if recording is not None:
             st.rerun()
 
 # New question
+# Before the first question the page is mostly empty above the input, so a
+# single quiet line names what the assistant can answer. It disappears as soon
+# as the conversation starts.
+if not st.session_state.messages:
+    st.markdown(
+        '<p class="zyro-emptyhint">Try "How many casual leaves do I get?", '
+        '"When is salary credited?" or "What is the notice period?"</p>',
+        unsafe_allow_html=True,
+    )
+
 if question := st.chat_input("Ask an HR policy question..."):
     with st.spinner("Checking the message, then searching policies..."):
         try:

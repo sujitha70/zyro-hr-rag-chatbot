@@ -1,0 +1,9 @@
+# secrets and local state
+.env
+.streamlit/secrets.toml
+logs/
+mcp_server/sql/*.db
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/

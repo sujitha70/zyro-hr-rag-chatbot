@@ -1,0 +1,20 @@
+# Optional: a real PostgreSQL for the MCP server.
+#   docker compose up -d
+#   psql "postgresql://zyro:zyro@localhost:5432/zyro_hr" -f mcp_server/sql/schema.sql
+#   psql "postgresql://zyro:zyro@localhost:5432/zyro_hr" -f mcp_server/sql/seed.sql
+#   export DATABASE_URL="postgresql://zyro:zyro@localhost:5432/zyro_hr"
+# The credentials below are local demo values, not secrets.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: zyro
+      POSTGRES_PASSWORD: zyro
+      POSTGRES_DB: zyro_hr
+    ports:
+      - "5432:5432"
+    volumes:
+      - zyro_pgdata:/var/lib/postgresql/data
+
+volumes:
+  zyro_pgdata:

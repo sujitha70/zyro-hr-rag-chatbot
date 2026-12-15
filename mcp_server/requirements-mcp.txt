@@ -1,0 +1,5 @@
+# Dependencies for the standalone MCP server only.
+# The Streamlit app does not need these.
+mcp>=1.2.0
+# Only needed when DATABASE_URL points at a real PostgreSQL database.
+psycopg[binary]>=3.1

@@ -252,7 +252,7 @@ allowlist, and two statements in one string."
 data already stripped out, so the log itself never holds an identifier."
 
 **3:10 - 3:45 | Tests and close.**
-"There are 77 tests and they run with no API key and no network: citations on
+"There are 79 tests and they run with no API key and no network: citations on
 grounded answers, refusals out of scope, blocked injections, masked PII, bad
 tool arguments, the SQL allowlist, the voice path reusing the same checks, and
 one end-to-end test that starts the MCP server and calls it. The point is that

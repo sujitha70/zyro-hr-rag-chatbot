@@ -42,6 +42,18 @@ SMALLTALK = re.compile(
 )
 
 
+# The chips under an answer: a few pages, best first. A simple question used
+# to list every retrieved chunk's page (up to eight, most of them unrelated),
+# so the pages are scored and only the ones close to the best hit survive.
+MAX_CITATIONS = 3
+CITATION_SCORE_FLOOR = 0.5  # share of the best hit's score a page must reach
+
+
+def _page_key(doc):
+    """(document name, 1-based page) for one retrieved chunk."""
+    return Path(doc.metadata.get("source", "?")).name, doc.metadata.get("page", 0) + 1
+
+
 def format_docs(docs):
     """Turn retrieved chunks into the context block, with a page label each."""
     return "\n\n".join(
@@ -56,19 +68,57 @@ def clean(text):
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
-def citations_for(docs, answer, question):
-    """Page-level sources, de-duplicated, only for real in-scope answers."""
+def _relevance_scores(retriever, question, k):
+    """Best relevance score per (document, page), from the vector store.
+
+    MMR returns its chunks in a diverse order, not a scored one, so ask the
+    store for scored hits and keep the best score for each page. A retriever
+    without a vector store (the fake one the tests use) simply gets no
+    scores, and the citations fall back to retrieval order.
+    """
+    store = getattr(retriever, "vectorstore", None)
+    if store is None:
+        return {}
+    try:
+        scored = store.similarity_search_with_relevance_scores(question, k=max(k, 1))
+    except Exception:
+        return {}
+    best = {}
+    for doc, score in scored:
+        key = _page_key(doc)
+        best[key] = max(best.get(key, float("-inf")), float(score))
+    return best
+
+
+def citations_for(docs, answer, question, scores=None):
+    """Page-level sources, de-duplicated, only for real in-scope answers.
+
+    At most MAX_CITATIONS pages, best first when scores are available, and
+    pages far behind the best hit are dropped: a simple leave question
+    should not come back with a wall of unrelated documents.
+    """
     sources = []
     if "outside the scope" in answer or SMALLTALK.match(question):
         return sources
-    seen = set()
+
+    pages, seen = [], set()
     for doc in docs:
-        name = Path(doc.metadata.get("source", "?")).name
-        page = doc.metadata.get("page", 0) + 1
-        if (name, page) not in seen:
-            seen.add((name, page))
-            sources.append({"document": name, "page": page})
-    return sources
+        key = _page_key(doc)
+        if key not in seen:
+            seen.add(key)
+            pages.append(key)
+    if not pages:
+        return sources
+
+    scores = scores or {}
+    if scores:
+        pages.sort(key=lambda key: scores.get(key, float("-inf")), reverse=True)
+        top = scores.get(pages[0], float("-inf"))
+        if top != float("-inf"):
+            floor = top * CITATION_SCORE_FLOOR
+            pages = [key for key in pages if scores.get(key, float("-inf")) >= floor]
+
+    return [{"document": name, "page": page} for name, page in pages[:MAX_CITATIONS]]
 
 
 def answer_question(question, retriever, llm_chain):
@@ -96,8 +146,9 @@ def answer_question(question, retriever, llm_chain):
 
     # 3. Retrieval + 4. grounded answer
     docs = retriever.invoke(safe_question)
+    scores = _relevance_scores(retriever, safe_question, len(docs))
     answer = clean(llm_chain.invoke({"context": format_docs(docs), "question": safe_question}))
     if not answer:
         answer = REFUSAL
 
-    return answer, citations_for(docs, answer, question), info
+    return answer, citations_for(docs, answer, question, scores), info

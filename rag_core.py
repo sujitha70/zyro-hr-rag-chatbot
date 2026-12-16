@@ -70,6 +70,31 @@ def _words(text):
     return {word for word in _WORD.findall(text.lower())} - _GENERIC
 
 
+def _grounded_scores(pages, chunks, answer):
+    """How much of the answer each page can actually account for.
+
+    A word the answer shares with one retrieved chunk is evidence that the
+    answer came from it; a word shared with every chunk ("employees",
+    "apply") is not. So each shared word counts 1 / (pages containing it),
+    and a page that shares only everyday policy words scores near zero.
+    """
+    answer_words = _words(answer)
+    if not answer_words:
+        return {}
+    page_words, seen_in = {}, {}
+    for key in pages:
+        words = set()
+        for text in chunks.get(key, []):
+            words |= _words(text)
+        page_words[key] = words
+        for word in words & answer_words:
+            seen_in[word] = seen_in.get(word, 0) + 1
+    return {
+        key: sum(1.0 / seen_in[word] for word in words & answer_words)
+        for key, words in page_words.items()
+    }
+
+
 def format_docs(docs):
     """Turn retrieved chunks into the context block, with a page label each."""
     return "\n\n".join(
@@ -126,24 +151,23 @@ def citations_for(docs, answer, question, scores=None):
     if not pages:
         return sources
 
-    # Keep only pages that share a content word with the answer: a retrieval
-    # hit that the answer never used (the IT security page for a sick-leave
-    # question) is noise under the answer, not a citation.
+    # Keep the pages the answer actually used: a retrieval hit the answer
+    # never drew on (the IT security page for a sick-leave question) is noise
+    # under the answer, not a citation.
     chunks = {}
     for doc in docs:
         chunks.setdefault(_page_key(doc), []).append(doc.page_content)
-    answer_words = _words(answer)
-    if answer_words:
-        used = [
-            key
-            for key in pages
-            if any(answer_words & _words(text) for text in chunks.get(key, []))
-        ]
-        if used:
-            pages = used
 
     scores = scores or {}
-    if scores:
+    grounded = _grounded_scores(pages, chunks, answer)
+    if grounded and any(grounded.values()):
+        best = max(grounded.values())
+        pages = [key for key in pages if grounded[key] >= CITATION_SCORE_FLOOR * best]
+        pages.sort(
+            key=lambda key: (grounded[key], scores.get(key, float("-inf"))),
+            reverse=True,
+        )
+    elif scores:
         pages.sort(key=lambda key: scores.get(key, float("-inf")), reverse=True)
         top = scores.get(pages[0], float("-inf"))
         if top != float("-inf"):

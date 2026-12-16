@@ -53,6 +53,22 @@ def _page_key(doc):
     """(document name, 1-based page) for one retrieved chunk."""
     return Path(doc.metadata.get("source", "?")).name, doc.metadata.get("page", 0) + 1
 
+_WORD = re.compile(r"[a-z]{4,}")
+# Words that appear in almost every policy chunk, so sharing one proves
+# nothing about whether the answer came from that page.
+_GENERIC = {
+    "policy", "policies", "employee", "employees", "company", "zyro", "dynamics",
+    "applicable", "provision", "provisions", "apply", "applies", "document",
+    "documents", "question", "answer", "about", "with", "your", "have", "will",
+    "this", "that", "from", "they", "been", "which", "their", "there", "please",
+    "should", "must", "other", "such", "also",
+}
+
+
+def _words(text):
+    """Content words only: what an answer and a chunk can meaningfully share."""
+    return {word for word in _WORD.findall(text.lower())} - _GENERIC
+
 
 def format_docs(docs):
     """Turn retrieved chunks into the context block, with a page label each."""
@@ -109,6 +125,22 @@ def citations_for(docs, answer, question, scores=None):
             pages.append(key)
     if not pages:
         return sources
+
+    # Keep only pages that share a content word with the answer: a retrieval
+    # hit that the answer never used (the IT security page for a sick-leave
+    # question) is noise under the answer, not a citation.
+    chunks = {}
+    for doc in docs:
+        chunks.setdefault(_page_key(doc), []).append(doc.page_content)
+    answer_words = _words(answer)
+    if answer_words:
+        used = [
+            key
+            for key in pages
+            if any(answer_words & _words(text) for text in chunks.get(key, []))
+        ]
+        if used:
+            pages = used
 
     scores = scores or {}
     if scores:

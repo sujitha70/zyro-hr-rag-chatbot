@@ -7,7 +7,10 @@ from rag_core import BLOCKED_REPLY, REFUSAL, answer_question
 
 def test_grounded_answer_returns_page_citations(retriever_factory, chain_factory, leave_docs):
     retriever = retriever_factory(leave_docs)
-    chain = chain_factory("You get 18 days of earned leave per calendar year.")
+    chain = chain_factory(
+        "You get 18 days of earned leave per calendar year, and up to 45 days "
+        "can be carried forward."
+    )
 
     answer, sources, info = answer_question(
         "How many earned leave days do I get?", retriever, chain
@@ -184,4 +187,31 @@ def test_citations_drop_pages_the_answer_did_not_use():
     )
 
     # the IT page scored higher but the answer never used it
+    assert sources == [{"document": "02_Leave_Policy.pdf", "page": 3}]
+
+
+def test_citations_drop_a_page_that_only_shares_everyday_words():
+    docs = [
+        _Doc(
+            "02_Leave_Policy.pdf",
+            3,
+            "Sick Leave (SL) entitlement is 10 days per financial year.",
+        ),
+        _Doc(
+            "03_Work_From_Home_Policy.pdf",
+            3,
+            "Employees may apply for work from home for up to 8 days per month.",
+        ),
+    ]
+    hits = [
+        ("02_Leave_Policy.pdf", 3, 0.71),
+        ("03_Work_From_Home_Policy.pdf", 3, 0.69),
+    ]
+
+    answer, sources, _ = answer_question(
+        "How many sick leave days do I get?",
+        _ScoredRetriever(docs, hits),
+        _Chain("Sick Leave (SL) entitlement is 10 days per financial year for all employees."),
+    )
+
     assert sources == [{"document": "02_Leave_Policy.pdf", "page": 3}]

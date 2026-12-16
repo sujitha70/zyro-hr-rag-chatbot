@@ -81,3 +81,77 @@ def test_blocked_message_never_reaches_the_retriever_or_the_model(
     assert info["reasons"]
     assert retriever.queries == []  # retrieval never ran
     assert chain.calls == []  # the model was never called
+
+
+class _Doc:
+    """Minimal stand-in for a LangChain Document."""
+
+    def __init__(self, source, page):
+        self.page_content = "chunk"
+        self.metadata = {"source": source, "page": page - 1}
+
+
+class _ScoredStore:
+    """A vector store stub that returns (document, page, score) hits."""
+
+    def __init__(self, hits):
+        self.hits = hits
+
+    def similarity_search_with_relevance_scores(self, query, k=8):
+        return [(_Doc(path, page), score) for path, page, score in self.hits]
+
+
+class _Chain:
+    """Minimal stand-in for the Groq chain."""
+
+    def __init__(self, answer):
+        self.answer = answer
+
+    def invoke(self, inputs):
+        return self.answer
+
+
+class _ScoredRetriever:
+    def __init__(self, docs, hits):
+        self.docs = docs
+        self.vectorstore = _ScoredStore(hits)
+
+    def invoke(self, query):
+        return self.docs
+
+
+def test_citations_keep_the_pages_near_the_best_hit_and_cap_the_count():
+    docs = [
+        _Doc("02_Leave_Policy.pdf", 2),
+        _Doc("07_IT_and_Data_Security_Policy.pdf", 3),
+        _Doc("08_Prevention_of_Sexual_Harassment_Policy.pdf", 3),
+        _Doc("01_Employee_Handbook.pdf", 4),
+    ]
+    hits = [
+        ("02_Leave_Policy.pdf", 2, 0.82),
+        ("07_IT_and_Data_Security_Policy.pdf", 3, 0.61),
+        ("08_Prevention_of_Sexual_Harassment_Policy.pdf", 3, 0.40),
+        ("01_Employee_Handbook.pdf", 4, 0.20),
+    ]
+    retriever = _ScoredRetriever(docs, hits)
+
+    answer, sources, _ = answer_question(
+        "How many casual leave days do I get?", retriever, _Chain("8 days.")
+    )
+
+    # best page first, the two far-behind documents dropped
+    assert sources == [
+        {"document": "02_Leave_Policy.pdf", "page": 2},
+        {"document": "07_IT_and_Data_Security_Policy.pdf", "page": 3},
+    ]
+
+
+def test_citations_are_capped_even_without_scores():
+    docs = [_Doc(f"doc{i}.pdf", i) for i in range(1, 6)]
+
+    answer, sources, _ = answer_question(
+        "How many casual leave days do I get?", _ScoredRetriever(docs, []), _Chain("8 days.")
+    )
+
+    assert len(sources) == 3
+    assert [s["document"] for s in sources] == ["doc1.pdf", "doc2.pdf", "doc3.pdf"]

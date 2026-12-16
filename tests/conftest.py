@@ -58,7 +58,7 @@ class FakeChain:
 def leave_docs():
     return [
         FakeDoc("18 days of earned leave per calendar year.", "/repo/02_Leave_Policy.pdf", 2),
-        FakeDoc("12 casual leave days and 10 sick leave days.", "/repo/02_Leave_Policy.pdf", 3),
+        FakeDoc("Earned leave may be carried forward up to 45 days.", "/repo/02_Leave_Policy.pdf", 3),
     ]
 
 

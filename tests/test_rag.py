@@ -86,8 +86,8 @@ def test_blocked_message_never_reaches_the_retriever_or_the_model(
 class _Doc:
     """Minimal stand-in for a LangChain Document."""
 
-    def __init__(self, source, page):
-        self.page_content = "chunk"
+    def __init__(self, source, page, content="chunk"):
+        self.page_content = content
         self.metadata = {"source": source, "page": page - 1}
 
 
@@ -155,3 +155,33 @@ def test_citations_are_capped_even_without_scores():
 
     assert len(sources) == 3
     assert [s["document"] for s in sources] == ["doc1.pdf", "doc2.pdf", "doc3.pdf"]
+
+
+def test_citations_drop_pages_the_answer_did_not_use():
+    docs = [
+        _Doc(
+            "02_Leave_Policy.pdf",
+            3,
+            "Sick Leave (SL) entitlement: 10 days per financial year. "
+            "Carry forward is not allowed and the balance lapses.",
+        ),
+        _Doc(
+            "07_IT_and_Data_Security_Policy.pdf",
+            3,
+            "Email access, passwords, removable media and security incidents.",
+        ),
+    ]
+    hits = [
+        ("07_IT_and_Data_Security_Policy.pdf", 3, 0.78),
+        ("02_Leave_Policy.pdf", 3, 0.66),
+    ]
+    retriever = _ScoredRetriever(docs, hits)
+
+    answer, sources, _ = answer_question(
+        "How many sick leave days do I get?",
+        retriever,
+        _Chain("Sick Leave (SL) entitlement: 10 days per financial year, not carried forward."),
+    )
+
+    # the IT page scored higher but the answer never used it
+    assert sources == [{"document": "02_Leave_Policy.pdf", "page": 3}]

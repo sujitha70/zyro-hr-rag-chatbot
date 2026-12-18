@@ -341,3 +341,25 @@ def test_entitlement_questions_are_answered_in_the_first_person(
         assert answer == "Answered from the policy.", question
         assert not info.get("personal_record"), question
         assert chain.calls, question
+
+
+def test_the_policy_is_asked_about_employees_not_about_the_person_asking(
+    retriever_factory, chain_factory, leave_docs
+):
+    chain = chain_factory("Sick Leave (SL) entitlement is 10 days.")
+
+    answer_question("How many sick leave days do I get?", retriever_factory(leave_docs), chain)
+
+    assert chain.calls[0]["question"] == "How many sick leave days does an employee get?"
+
+
+def test_a_question_already_about_employees_is_passed_through_unchanged(
+    retriever_factory, chain_factory, leave_docs
+):
+    chain = chain_factory("10 days.")
+
+    answer_question(
+        "How many sick leave days are employees entitled to?", retriever_factory(leave_docs), chain
+    )
+
+    assert chain.calls[0]["question"] == "How many sick leave days are employees entitled to?"

@@ -216,6 +216,42 @@ def citations_for(docs, answer, question, scores=None):
     return [{"document": name, "page": page} for name, page in pages[:MAX_CITATIONS]]
 
 
+# The question is put to the policy in the third person. "How many sick
+# leave days do I get?" asks what the policy grants, and asking it as "does an
+# employee get" keeps the answer about the policy instead of about the person
+# asking. Only wording changes: the question the user typed is what the
+# injection screen and the personal-record check see, and the answer still
+# comes from the same retrieved pages.
+_NEUTRAL_PHRASES = [
+    (r"\bdo i\b", "does an employee"),
+    (r"\bam i\b", "is an employee"),
+    (r"\bhave i\b", "has an employee"),
+    (r"\bcan i\b", "can an employee"),
+    (r"\bwill i\b", "will an employee"),
+    (r"\bshould i\b", "should an employee"),
+    (r"\bwould i\b", "would an employee"),
+    (r"\bi am\b", "an employee is"),
+    (r"\bi'm\b", "an employee is"),
+    (r"\bmyself\b", "an employee"),
+    (r"\bmine\b", "an employee's"),
+    (r"\bmy\b", "an employee's"),
+    (r"\bours\b", "employees'"),
+    (r"\bour\b", "employees'"),
+    (r"\bwe\b", "employees"),
+    (r"\bus\b", "employees"),
+    (r"\bi\b", "an employee"),
+]
+_NEUTRAL = [(re.compile(pattern, re.IGNORECASE), replacement) for pattern, replacement in _NEUTRAL_PHRASES]
+
+
+def policy_question(question):
+    """The same question, asked about employees instead of about "I" or "my"."""
+    text = question or ""
+    for pattern, replacement in _NEUTRAL:
+        text = pattern.sub(replacement, text)
+    return re.sub(r"\s{2,}", " ", text).strip()
+
+
 def _chunk_key(doc):
     """Identity of one retrieved chunk, for de-duplication."""
     return (
@@ -286,10 +322,12 @@ def answer_question(question, retriever, llm_chain):
         info["personal_record"] = True
         return REFUSAL, [], info
 
-    # 4. Retrieval + 5. grounded answer
-    docs = retrieve_documents(retriever, safe_question)
-    scores = _relevance_scores(retriever, safe_question, len(docs))
-    answer = clean(llm_chain.invoke({"context": format_docs(docs), "question": safe_question}))
+    # 4. Retrieval + 5. grounded answer. The policy is asked about employees,
+    #    so a first-person entitlement question is answered, not refused.
+    asked = policy_question(safe_question)
+    docs = retrieve_documents(retriever, asked)
+    scores = _relevance_scores(retriever, asked, len(docs))
+    answer = clean(llm_chain.invoke({"context": format_docs(docs), "question": asked}))
     if not answer:
         answer = REFUSAL
 

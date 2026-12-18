@@ -11,5 +11,3 @@ sentence-transformers
 langsmith
 jsonschema
 groq
-
-# (comment) keep the app on the current code

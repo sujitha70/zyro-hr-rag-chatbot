@@ -350,7 +350,7 @@ def test_the_policy_is_asked_about_employees_not_about_the_person_asking(
 
     answer_question("How many sick leave days do I get?", retriever_factory(leave_docs), chain)
 
-    assert chain.calls[0]["question"] == "How many sick leave days does an employee get?"
+    assert chain.calls[0]["question"] == "How many sick leave days is an employee entitled to?"
 
 
 def test_a_question_already_about_employees_is_passed_through_unchanged(

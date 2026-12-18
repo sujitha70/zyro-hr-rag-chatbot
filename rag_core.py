@@ -223,6 +223,15 @@ def citations_for(docs, answer, question, scores=None):
 # injection screen and the personal-record check see, and the answer still
 # comes from the same retrieved pages.
 _NEUTRAL_PHRASES = [
+    # "how many days do I get" asks what the policy grants, and the policy
+    # answers it as an entitlement. Saying "entitled to" is the wording the
+    # documents themselves use, and it is the wording the model answers:
+    # "...days do I get" is read as a request for a balance and refused.
+    (r"\bdo i get\b", "is an employee entitled to"),
+    (r"\bdo we get\b", "are employees entitled to"),
+    (r"\bdo employees get\b", "are employees entitled to"),
+    (r"\bdoes an employee get\b", "is an employee entitled to"),
+    (r"\bcan i (take|avail)\b", "is an employee entitled to"),
     (r"\bdo i\b", "does an employee"),
     (r"\bam i\b", "is an employee"),
     (r"\bhave i\b", "has an employee"),

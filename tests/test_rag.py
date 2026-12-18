@@ -215,3 +215,129 @@ def test_citations_drop_a_page_that_only_shares_everyday_words():
     )
 
     assert sources == [{"document": "02_Leave_Policy.pdf", "page": 3}]
+
+
+# ---------------------------------------------------------------- phrasing
+# The same policy question must be answered however it is asked. "How many
+# sick leave days do I get?" used to be refused while "...are employees
+# entitled to?" was answered: the diverse retriever dropped the one chunk
+# holding the entitlement table, so the model had no number and refused.
+
+from rag_core import MAX_CONTEXT_CHUNKS  # noqa: E402
+
+
+class _PlainStore:
+    """Vector store stub: the closest plain hits, best first."""
+
+    def __init__(self, docs):
+        self.docs = docs
+
+    def similarity_search_with_score(self, query, k=8):
+        return [(doc, 0.5) for doc in self.docs[:k]]
+
+
+class _RecordingChain:
+    """Chain stub that keeps what it was asked, so the context can be checked."""
+
+    def __init__(self, answer):
+        self.answer = answer
+        self.calls = []
+
+    def invoke(self, inputs):
+        self.calls.append(inputs)
+        return self.answer
+
+
+class _MergeRetriever:
+    """A retriever whose diverse hits differ from its closest plain hits."""
+
+    def __init__(self, diverse, closest):
+        self.diverse = diverse
+        self.vectorstore = _PlainStore(closest)
+        self.queries = []
+
+    def invoke(self, query):
+        self.queries.append(query)
+        return self.diverse
+
+
+ENTITLEMENT_CHUNK = (
+    "ANNUAL LEAVE ENTITLEMENT Leave Type Annual Entitlement Carry Forward "
+    "Earned Leave (EL) 15 days Up to 45 days Casual Leave (CL) 8 days "
+    "Sick Leave (SL) 10 days Not allowed"
+)
+
+
+def test_first_person_question_gets_the_entitlement_chunk_in_the_context():
+    diverse = [
+        _Doc("02_Leave_Policy.pdf", 2, "Leave rules and guidelines apply to all employees."),
+        _Doc("02_Leave_Policy.pdf", 3, "Compensatory off is granted for a public holiday."),
+    ]
+    closest = [
+        _Doc("02_Leave_Policy.pdf", 2, "Leave rules and guidelines apply to all employees."),
+        _Doc("02_Leave_Policy.pdf", 2, ENTITLEMENT_CHUNK),
+    ]
+    retriever = _MergeRetriever(diverse, closest)
+    chain = _RecordingChain("Sick Leave (SL) entitlement is 10 days per financial year.")
+
+    answer, _, _ = answer_question("How many sick leave days do I get?", retriever, chain)
+
+    context = chain.calls[0]["context"]
+    assert "Sick Leave (SL) 10 days" in context
+    # a chunk both passes found is only sent once
+    assert context.count("Leave rules and guidelines apply to all employees.") == 1
+
+
+def test_the_context_stays_within_the_chunk_budget():
+    diverse = [_Doc("02_Leave_Policy.pdf", i, f"diverse chunk {i}") for i in range(1, 9)]
+    closest = [_Doc("02_Leave_Policy.pdf", i, f"closest chunk {i}") for i in range(9, 21)]
+    chain = _RecordingChain("Answered.")
+
+    answer_question("What is the notice period?", _MergeRetriever(diverse, closest), chain)
+
+    context = chain.calls[0]["context"]
+    assert context.count("chunk ") == MAX_CONTEXT_CHUNKS
+
+
+def test_asking_for_your_own_record_is_refused_without_retrieval(
+    retriever_factory, chain_factory, leave_docs
+):
+    for question in [
+        "What is my leave balance?",
+        "Show me my payslip for March.",
+        "How many sick leave days do I have left?",
+        "What is my ESOP vesting schedule?",
+        "What is another employee's salary?",
+    ]:
+        retriever = retriever_factory(leave_docs)
+        chain = chain_factory("should not be used")
+
+        answer, sources, info = answer_question(question, retriever, chain)
+
+        assert answer == REFUSAL, question
+        assert sources == []
+        assert info["personal_record"] is True
+        assert retriever.queries == []  # retrieval never ran
+        assert chain.calls == []  # the model was never asked
+
+
+def test_entitlement_questions_are_answered_in_the_first_person(
+    retriever_factory, chain_factory, leave_docs
+):
+    for question in [
+        "How many sick leave days do I get?",
+        "How many sick leave days are employees entitled to?",
+        "How many sick leave days am I entitled to?",
+        "How many casual leave days do I get?",
+        "How many earned leave days do I get?",
+        "How much notice do I have to give?",
+        "What is the WFH limit?",
+        "When is salary credited?",
+    ]:
+        chain = chain_factory("Answered from the policy.")
+
+        answer, _, info = answer_question(question, retriever_factory(leave_docs), chain)
+
+        assert answer == "Answered from the policy.", question
+        assert not info.get("personal_record"), question
+        assert chain.calls, question

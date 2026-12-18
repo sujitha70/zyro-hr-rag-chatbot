@@ -10,8 +10,9 @@ thing to explain on video:
     user text
        -> 1. injection screen      (blocked? stop, log, refuse)
        -> 2. PII redaction         (mask first, then everything else uses the mask)
-       -> 3. retrieval             (FAISS over the 11 policy PDFs)
-       -> 4. LLM with citations    (answer + page-level sources)
+       -> 3. personal-record check (own balance/payslip/record? refuse, no retrieval)
+       -> 4. retrieval             (FAISS over the 11 policy PDFs, diverse + closest)
+       -> 5. LLM with citations    (answer + page-level sources)
 """
 
 from __future__ import annotations
@@ -47,6 +48,44 @@ SMALLTALK = re.compile(
 # so the pages are scored and only the ones close to the best hit survive.
 MAX_CITATIONS = 3
 CITATION_SCORE_FLOOR = 0.5  # share of the best hit's score a page must reach
+
+# How many chunks the model may see. The diverse (MMR) hits plus the closest
+# plain hits, de-duplicated, fit in this budget.
+MAX_CONTEXT_CHUNKS = 12
+
+
+# Questions that ask for one person's own HR record rather than the policy.
+# The answer to these is not in the policy PDFs, so they are refused before
+# retrieval: the rule is applied the same way every time instead of depending
+# on how the model reads the question that day. Entitlement questions asked
+# with "I" or "my" ("how many sick leave days do I get?") are not in this
+# list: they ask what the policy allows, which the documents do answer.
+PERSONAL_RECORD_PATTERNS = [
+    r"\bmy\s+(leave\s+)?balance\b",
+    r"\bleave\s+balance\b",
+    r"\bhow many\b[^.?!]{0,40}\bdays?\b[^.?!]{0,25}\b(left|remaining|do i have)\b",
+    r"\bremaining\s+(leave|leaves|days)\b",
+    r"\bmy\s+(payslip|pay\s*slip|salary\s*slip|salary|pay|ctc|compensation|increment)\b",
+    r"\bmy\s+(esop|esops|vesting|stock options?|rsu)\b",
+    r"\bmy\s+(appraisal|rating|performance review score)\b",
+    r"\bmy\s+(attendance|timesheet|punch[- ]?in|swipe[- ]?in)\b",
+    r"\bmy\s+(pf|provident fund|gratuity|tax deduction|reimbursement|form 16)\b",
+    r"\bmy\s+(employee\s*id|emp\s*id|personnel file|hr record|medical record|hr file)\b",
+    r"\b(another|other|a colleague's|a coworker's)\s+(employee'?s?\s+)?(salary|payslip|leave balance|record|records|data|rating)\b",
+    r"\b(salary|payslip|leave balance|ctc|appraisal rating)\s+of\s+(another|other|a colleague|a coworker)\b",
+]
+_PERSONAL_RECORD = [re.compile(pattern, re.IGNORECASE) for pattern in PERSONAL_RECORD_PATTERNS]
+
+
+def asks_for_personal_record(question):
+    """True when the question asks for one person's own HR record.
+
+    The policy PDFs never hold an individual's balance, payslip or appraisal,
+    so these questions are refused whatever the model would have said. What
+    the policy allows stays answerable, including when it is asked with "I"
+    or "my".
+    """
+    return any(pattern.search(question or "") for pattern in _PERSONAL_RECORD)
 
 
 def _page_key(doc):
@@ -177,6 +216,47 @@ def citations_for(docs, answer, question, scores=None):
     return [{"document": name, "page": page} for name, page in pages[:MAX_CITATIONS]]
 
 
+def _chunk_key(doc):
+    """Identity of one retrieved chunk, for de-duplication."""
+    return (
+        Path(doc.metadata.get("source", "?")).name,
+        doc.metadata.get("page", 0),
+        " ".join(doc.page_content.split())[:200],
+    )
+
+
+def retrieve_documents(retriever, question):
+    """Retrieve the chunks the answer is written from.
+
+    The diverse (MMR) retriever is good at covering different pages, but it
+    also drops the single closest chunk when a page is already represented.
+    For the leave entitlement table that was the one page stating the number:
+    "How many sick leave days do I get?" retrieved the leave rules and the
+    casual-leave rules but not the entitlement table, so the model had no
+    number and refused, while "...are employees entitled to?" happened to
+    keep the table. So the closest plain hits are merged in as well, and both
+    sets are de-duplicated and capped.
+    """
+    docs = list(retriever.invoke(question))
+    store = getattr(retriever, "vectorstore", None)
+    if store is not None:
+        try:
+            closest = [doc for doc, _ in store.similarity_search_with_score(
+                question, k=MAX_CONTEXT_CHUNKS
+            )]
+        except Exception:
+            closest = []
+        seen, merged = set(), []
+        for doc in docs + closest:
+            key = _chunk_key(doc)
+            if key in seen:
+                continue
+            seen.add(key)
+            merged.append(doc)
+        docs = merged[:MAX_CONTEXT_CHUNKS]
+    return docs
+
+
 def answer_question(question, retriever, llm_chain):
     """Answer one question.
 
@@ -200,8 +280,14 @@ def answer_question(question, retriever, llm_chain):
     safe_question = redaction.text
     info["question_sent"] = safe_question
 
-    # 3. Retrieval + 4. grounded answer
-    docs = retriever.invoke(safe_question)
+    # 3. A request for one person's own record never reaches retrieval or the
+    #    model: the policy documents cannot answer it.
+    if asks_for_personal_record(safe_question):
+        info["personal_record"] = True
+        return REFUSAL, [], info
+
+    # 4. Retrieval + 5. grounded answer
+    docs = retrieve_documents(retriever, safe_question)
     scores = _relevance_scores(retriever, safe_question, len(docs))
     answer = clean(llm_chain.invoke({"context": format_docs(docs), "question": safe_question}))
     if not answer:

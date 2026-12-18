@@ -305,7 +305,7 @@ if recording is not None:
 # as the conversation starts.
 if not st.session_state.messages:
     st.markdown(
-        '<p class="zyro-emptyhint">Try "How many casual leaves do I get?", '
+        '<p class="zyro-emptyhint">Try "What is the sick leave entitlement?", '
         '"When is salary credited?" or "What is the notice period?"</p>',
         unsafe_allow_html=True,
     )

@@ -1,8 +1,8 @@
 # Optional: a real PostgreSQL for the MCP server.
 #   docker compose up -d
-#   psql "postgresql://zyro:zyro@localhost:5432/zyro_hr" -f mcp_server/sql/schema.sql
-#   psql "postgresql://zyro:zyro@localhost:5432/zyro_hr" -f mcp_server/sql/seed.sql
 #   export DATABASE_URL="postgresql://zyro:zyro@localhost:5432/zyro_hr"
+# The schema and the seed rows are created on the first query, only if they
+# are missing, so there is no psql step to run first.
 # The credentials below are local demo values, not secrets.
 services:
   db:

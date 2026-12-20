@@ -41,10 +41,20 @@ Same tables, same seed data, zero setup. Good for a demo or a first look.
 
 ```bash
 docker compose up -d
-psql "postgresql://zyro:zyro@localhost:5432/zyro_hr" -f mcp_server/sql/schema.sql
-psql "postgresql://zyro:zyro@localhost:5432/zyro_hr" -f mcp_server/sql/seed.sql
 export DATABASE_URL="postgresql://zyro:zyro@localhost:5432/zyro_hr"
 python -m mcp_server.server
+```
+
+Nothing else to load: on the first query the server creates the tables with
+`CREATE TABLE IF NOT EXISTS` and inserts the seed rows with
+`ON CONFLICT DO NOTHING`, so an empty database is ready after one call and a
+second run changes nothing. The same two SQL files serve the SQLite sample.
+
+To load the data by hand instead, the files still run as-is:
+
+```bash
+psql "$DATABASE_URL" -f mcp_server/sql/schema.sql
+psql "$DATABASE_URL" -f mcp_server/sql/seed.sql
 ```
 
 Credentials come from the environment only. Nothing secret is in the repo;

@@ -92,6 +92,10 @@ def render():
             ui.lead("Checks a tool call against this session's allowlist and its JSON schema before it runs, then shows the real rows or the exact rejection."),
             unsafe_allow_html=True,
         )
+        # Say which database this panel is really using. The caption comes from
+        # the backend itself, so it can never claim Postgres while the sample
+        # SQLite file is what answers the queries (or the other way round).
+        st.caption(pg_tools.describe_backend()["caption"])
         st.markdown(
             "**Tools this session may call:** "
             + ", ".join(f"`{name}`" for name in DEFAULT_SESSION_TOOLS)
@@ -145,10 +149,6 @@ def render():
                 except pg_tools.SqlRejected as rejected:
                     guard_audit.log_rejected_tool_call(tool_name, str(rejected), arguments)
                     st.error("Rejected by the SQL allowlist: " + str(rejected))
-        st.caption(
-            "The database behind this panel is the bundled SQLite sample "
-            "(mcp_server/sql/), so it works without a real Postgres server."
-        )
 
     # ---- 3. audit log ----------------------------------------------------
     with tab_log:

@@ -80,7 +80,8 @@ def test_employee_policy_lookup_returns_record_and_policies():
     assert result["employee"]["full_name"] == "Arjun Reddy"
     assert result["employee"]["grade"] == "G4"
     assert {p["topic"] for p in result["policies"]} == {"leave"}
-    assert result["leave_balances"][0]["entitled_days"] == 18
+    balances = {row["leave_type"]: row["entitled_days"] for row in result["leave_balances"]}
+    assert balances == {"earned": 18, "casual": 12, "sick": 10}
 
 
 def test_employee_policy_lookup_without_topic_returns_all_policies():
@@ -93,3 +94,31 @@ def test_unknown_employee_is_reported_not_raised():
     result = pg_tools.get_employee_policy("EMP-9999")
     assert result["found"] is False
     assert "no employee" in result["message"]
+
+
+# --------------------------------------------------------------------------
+# The backend caption and the PostgreSQL preparation step
+# --------------------------------------------------------------------------
+def test_sqlite_caption_does_not_claim_postgres():
+    info = pg_tools.describe_backend()
+    assert info["backend"] == "sqlite"
+    assert info["live"] is False
+    assert "SQLite sample" in info["caption"]
+
+
+def test_postgres_statements_are_safe_to_run_twice():
+    schema = pg_tools._statements_for_postgres(pg_tools.SQL_DIR / "schema.sql")
+    seed = pg_tools._statements_for_postgres(pg_tools.SQL_DIR / "seed.sql")
+    assert schema and seed
+    for statement in schema:
+        assert statement.lower().startswith("create table if not exists")
+    for statement in seed:
+        assert statement.lower().startswith("insert into")
+        assert statement.lower().endswith("on conflict do nothing")
+    assert all("--" not in statement for statement in schema + seed)
+
+
+def test_dsn_target_hides_the_password():
+    target = pg_tools._dsn_target("postgresql://zyro:secret@db.example.com:5432/zyro_hr")
+    assert target == "db.example.com:5432/zyro_hr"
+    assert "secret" not in target

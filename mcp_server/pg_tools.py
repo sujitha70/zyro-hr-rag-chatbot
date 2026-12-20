@@ -6,7 +6,11 @@ same code without running an MCP server. ``server.py`` only wraps these
 functions so an MCP client (Claude Desktop, any MCP host) can call them.
 
 Two backends, same code:
-  * PostgreSQL, when DATABASE_URL is set  -> the real setup
+  * PostgreSQL, when DATABASE_URL is set  -> the real setup. The schema and the
+                                             seed rows are created on the first
+                                             query, only if they are missing, so
+                                             a fresh database works with no
+                                             manual psql step.
   * SQLite, when it is not                -> a local demo database built from
                                              sql/schema.sql + sql/seed.sql,
                                              so everything works with zero setup
@@ -22,6 +26,7 @@ import os
 import re
 import sqlite3
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 SQL_DIR = Path(__file__).resolve().parent / "sql"
 DEFAULT_SQLITE_PATH = SQL_DIR / "sample_hr.db"
@@ -152,11 +157,91 @@ def check_sql(sql: str) -> str:
 
 
 # --------------------------------------------------------------------------
+# Preparing the SQL files for PostgreSQL
+# --------------------------------------------------------------------------
+def _split_statements(text: str) -> list:
+    """Split a SQL file on the semicolons that end a statement.
+
+    A plain ``text.split(";")`` is wrong here: the seed data has a semicolon
+    inside a value ("Economy class flights; hotel limit ..."), so the split
+    has to know when it is inside a quoted string. '' is an escaped quote.
+    """
+    statements = []
+    current = []
+    in_string = False
+    index = 0
+    while index < len(text):
+        char = text[index]
+        if char == "'":
+            if in_string and text[index + 1 : index + 2] == "'":
+                current.append("''")
+                index += 2
+                continue
+            in_string = not in_string
+        if char == ";" and not in_string:
+            statements.append("".join(current))
+            current = []
+        else:
+            current.append(char)
+        index += 1
+    statements.append("".join(current))
+    return [statement.strip() for statement in statements if statement.strip()]
+
+
+def _statements_for_postgres(path: Path) -> list:
+    """Read one of the shared SQL files as statements that are safe to re-run.
+
+    The files are plain SQL so that both databases can read them, which means
+    they say ``CREATE TABLE`` and ``INSERT INTO``. PostgreSQL needs the
+    re-runnable form:
+
+      * ``CREATE TABLE``    -> ``CREATE TABLE IF NOT EXISTS``
+      * ``INSERT INTO ...`` -> ``... ON CONFLICT DO NOTHING``
+
+    Running the same file twice therefore leaves exactly the same rows behind.
+    """
+    text = path.read_text(encoding="utf-8")
+    # Drop the "--" comment lines so they cannot be glued onto a statement.
+    lines = [line for line in text.splitlines() if not line.lstrip().startswith("--")]
+    statements = []
+    for raw in _split_statements("\n".join(lines)):
+        statement = raw.strip()
+        if not statement:
+            continue
+        lowered = statement.lower()
+        if lowered.startswith("create table"):
+            statement = re.sub(
+                r"(?i)^create\s+table\s+", "CREATE TABLE IF NOT EXISTS ", statement, count=1
+            )
+        elif lowered.startswith("insert into"):
+            statement = f"{statement} ON CONFLICT DO NOTHING"
+        statements.append(statement)
+    return statements
+
+
+def _dsn_target(dsn: str) -> str:
+    """Host and database from a connection string, never the password."""
+    try:
+        parts = urlsplit(dsn)
+    except ValueError:
+        return "the database in DATABASE_URL"
+    if not parts.scheme:
+        return "the database in DATABASE_URL"
+    query = parse_qs(parts.query)
+    host = parts.hostname or (query.get("host", [""])[0]) or "the local socket"
+    if parts.port:
+        host = f"{host}:{parts.port}"
+    database = (parts.path or "/").lstrip("/") or "the default database"
+    return f"{host}/{database}"
+
+
+# --------------------------------------------------------------------------
 # Backends
 # --------------------------------------------------------------------------
 class SQLiteBackend:
     """Local demo database. Built from the same SQL files as Postgres."""
 
+    name = "sqlite"
     placeholder = "?"
 
     def __init__(self, path=None):
@@ -183,35 +268,122 @@ class SQLiteBackend:
         finally:
             conn.close()
 
+    def describe(self) -> dict:
+        return {
+            "backend": self.name,
+            "live": False,
+            "verified": True,
+            "target": str(self.path),
+            "caption": (
+                "The database behind this panel is the bundled SQLite sample "
+                "(mcp_server/sql/), so it works without a real Postgres server."
+            ),
+        }
+
 
 class PostgresBackend:
     """Real PostgreSQL, using the official psycopg 3 driver."""
 
+    name = "postgresql"
     placeholder = "%s"
 
     def __init__(self, dsn: str):
         self.dsn = dsn
+        self._schema_ready = False
+        self._verified = False
+        self._init_error = ""
 
-    def _connect(self):
+    def _connect(self, autocommit: bool = False):
         try:
             import psycopg  # pip install "psycopg[binary]"
         except ImportError as exc:  # pragma: no cover - setup error path
             raise RuntimeError(
                 'PostgreSQL backend needs psycopg: pip install "psycopg[binary]"'
             ) from exc
-        conn = psycopg.connect(self.dsn)
-        # Belt and braces: the database itself refuses writes on this session.
-        conn.execute("SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY")
+        conn = psycopg.connect(self.dsn, autocommit=autocommit)
+        if not autocommit:
+            # Belt and braces: the database itself refuses writes on this session.
+            conn.execute("SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY")
         return conn
 
+    def ensure_schema(self):
+        """Create the tables and the seed rows, only the parts that are missing.
+
+        Runs once per process, on the first query, and is safe against a
+        database that is already set up: the statements are re-runnable, so a
+        second run inserts nothing and creates nothing.
+        """
+        if self._schema_ready:
+            return
+        try:
+            conn = self._connect(autocommit=True)
+            try:
+                for statement in _statements_for_postgres(SQL_DIR / "schema.sql"):
+                    conn.execute(statement)
+                for statement in _statements_for_postgres(SQL_DIR / "seed.sql"):
+                    conn.execute(statement)
+            finally:
+                conn.close()
+        except Exception as exc:
+            # A managed database is sometimes set up by someone else and the
+            # app's own user is not allowed to create tables. If the tables are
+            # already there and readable, reads still work, so carry on and
+            # remember why we could not do the setup ourselves.
+            if not self._tables_readable():
+                raise
+            self._init_error = str(exc)
+        self._schema_ready = True
+
+    def _tables_readable(self) -> bool:
+        try:
+            conn = self._connect()
+            try:
+                conn.execute("SELECT 1 FROM employees LIMIT 1")
+                return True
+            finally:
+                conn.close()
+        except Exception:
+            return False
+
     def fetch(self, sql, params=()):
+        self.ensure_schema()
         conn = self._connect()
         try:
             cur = conn.execute(sql, params)
             columns = [d.name for d in cur.description]
-            return columns, [list(row) for row in cur.fetchall()]
+            rows = [list(row) for row in cur.fetchall()]
         finally:
             conn.close()
+        self._verified = True
+        return columns, rows
+
+    def describe(self) -> dict:
+        target = _dsn_target(self.dsn)
+        if self._verified:
+            caption = (
+                f"This panel is reading live PostgreSQL at {target} "
+                "(DATABASE_URL), and the last tool call queried that database. "
+                "The bundled SQLite sample is not used."
+            )
+        elif self._init_error:
+            caption = (
+                f"This panel reads PostgreSQL at {target} (DATABASE_URL), not the "
+                "bundled SQLite sample. The tables were already there; this "
+                "database did not let the app create them."
+            )
+        else:
+            caption = (
+                f"This panel reads PostgreSQL at {target} (DATABASE_URL), not the "
+                "bundled SQLite sample. The first tool call creates the schema "
+                "and the seed rows only if they are missing."
+            )
+        return {
+            "backend": self.name,
+            "live": True,
+            "verified": self._verified,
+            "target": target,
+            "caption": caption,
+        }
 
 
 _BACKEND = None
@@ -230,6 +402,20 @@ def reset_backend():
     """Forget the cached backend (tests use this)."""
     global _BACKEND
     _BACKEND = None
+
+
+def describe_backend() -> dict:
+    """Which database is in use, for the caption on the page.
+
+    This does not open a connection, so the page can say what it is talking to
+    before anything has been queried.
+    """
+    return get_backend().describe()
+
+
+def is_postgres() -> bool:
+    """True when DATABASE_URL is set and the real PostgreSQL backend is used."""
+    return get_backend().name == "postgresql"
 
 
 # --------------------------------------------------------------------------
@@ -294,7 +480,7 @@ def get_employee_policy(employee_id: str, topic: str = "") -> dict:
 
     balance_columns, balance_rows = backend.fetch(
         f"SELECT {', '.join(ALLOWED_TABLES['leave_balances'])} FROM leave_balances "
-        f"WHERE employee_id = {p} ORDER BY year DESC LIMIT 10",
+        f"WHERE employee_id = {p} ORDER BY year DESC, leave_type LIMIT 10",
         (employee_id,),
     )
     leave = [dict(zip(balance_columns, row)) for row in balance_rows]

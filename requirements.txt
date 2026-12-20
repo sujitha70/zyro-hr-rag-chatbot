@@ -11,3 +11,5 @@ sentence-transformers
 langsmith
 jsonschema
 groq
+# Only used when DATABASE_URL points at a real PostgreSQL database.
+psycopg[binary]>=3.1

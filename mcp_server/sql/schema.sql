@@ -28,5 +28,8 @@ CREATE TABLE leave_balances (
     leave_type    TEXT NOT NULL,
     entitled_days INTEGER NOT NULL,
     used_days     INTEGER NOT NULL,
-    year          INTEGER NOT NULL
+    year          INTEGER NOT NULL,
+    -- One balance row per employee, leave type and year. The key is also what
+    -- makes the seed re-runnable on PostgreSQL (ON CONFLICT DO NOTHING).
+    UNIQUE (employee_id, leave_type, year)
 );

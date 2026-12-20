@@ -219,6 +219,27 @@ def _statements_for_postgres(path: Path) -> list:
     return statements
 
 
+def _database_url():
+    """The PostgreSQL connection string, from the environment or Streamlit secrets.
+
+    On Streamlit Community Cloud a secret pasted into the app's settings is not
+    guaranteed to be visible as an environment variable, so the app reads
+    ``st.secrets`` too. The MCP server has no Streamlit runtime: there the
+    import or the lookup simply fails and the environment variable is the only
+    source. An environment variable wins when both are set.
+    """
+    dsn = (os.getenv("DATABASE_URL") or "").strip()
+    if dsn:
+        return dsn
+    try:
+        import streamlit as st
+
+        dsn = str(st.secrets["DATABASE_URL"]).strip()
+    except Exception:
+        return None
+    return dsn or None
+
+
 def _dsn_target(dsn: str) -> str:
     """Host and database from a connection string, never the password."""
     try:
@@ -390,10 +411,10 @@ _BACKEND = None
 
 
 def get_backend():
-    """Postgres if DATABASE_URL is set, otherwise the local SQLite demo copy."""
+    """Postgres if DATABASE_URL is set (env or Streamlit secret), else SQLite."""
     global _BACKEND
     if _BACKEND is None:
-        dsn = os.getenv("DATABASE_URL")
+        dsn = _database_url()
         _BACKEND = PostgresBackend(dsn) if dsn else SQLiteBackend()
     return _BACKEND
 

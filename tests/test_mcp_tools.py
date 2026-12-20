@@ -118,6 +118,31 @@ def test_postgres_statements_are_safe_to_run_twice():
     assert all("--" not in statement for statement in schema + seed)
 
 
+def test_database_url_can_come_from_streamlit_secrets(monkeypatch):
+    import sys
+    import types
+
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    fake = types.SimpleNamespace(secrets={"DATABASE_URL": "postgresql://u:p@db.example:5432/hr"})
+    monkeypatch.setitem(sys.modules, "streamlit", fake)
+    assert pg_tools._database_url() == "postgresql://u:p@db.example:5432/hr"
+
+    fake.secrets = {}
+    assert pg_tools._database_url() is None
+
+    fake.secrets = {"DATABASE_URL": "postgresql://u:p@db.example:5432/hr"}
+    monkeypatch.setenv("DATABASE_URL", "postgresql://env:p@env.example:5432/hr")
+    assert pg_tools._database_url() == "postgresql://env:p@env.example:5432/hr"
+
+
+def test_database_url_is_none_without_env_or_streamlit(monkeypatch):
+    import sys
+
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setitem(sys.modules, "streamlit", None)  # import streamlit fails
+    assert pg_tools._database_url() is None
+
+
 def test_dsn_target_hides_the_password():
     target = pg_tools._dsn_target("postgresql://zyro:secret@db.example.com:5432/zyro_hr")
     assert target == "db.example.com:5432/zyro_hr"

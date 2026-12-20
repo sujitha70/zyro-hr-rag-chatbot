@@ -110,7 +110,9 @@ local SQLite copy from `mcp_server/sql/schema.sql` and `seed.sql` (five
 employees, eight policies, ten leave balances). Set `DATABASE_URL` and the
 same code talks to real PostgreSQL instead, creating the tables and the seed
 rows on the first query if the database is empty (re-runnable, so a second
-start adds nothing). The demo panel reads its caption from whichever backend
+start adds nothing). On Streamlit Cloud the connection string is read from the
+app's secrets (`DATABASE_URL = "postgresql://..."`) as well as from the
+environment. The demo panel reads its caption from whichever backend
 is live, so it says Postgres only when Postgres is answering. Setup steps are
 in `mcp_server/README.md`. Credentials come from environment variables only.
 

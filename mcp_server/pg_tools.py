@@ -6,11 +6,18 @@ same code without running an MCP server. ``server.py`` only wraps these
 functions so an MCP client (Claude Desktop, any MCP host) can call them.
 
 Two backends, same code:
-  * PostgreSQL, when DATABASE_URL is set  -> the real setup. The schema and the
-                                             seed rows are created on the first
-                                             query, only if they are missing, so
-                                             a fresh database works with no
-                                             manual psql step.
+  * PostgreSQL, when a connection string is set -> the real setup. Locally that
+                                             is DATABASE_URL, and the tables are
+                                             created on the first query only if
+                                             they are missing, so a fresh
+                                             database works with no manual psql
+                                             step. In the public demo it is
+                                             ZYRO_DATABASE_URL: a read-only
+                                             login that can only see the three
+                                             demo tables in the zyro_demo
+                                             schema, so the app creates nothing
+                                             and cannot reach the rest of the
+                                             database.
   * SQLite, when it is not                -> a local demo database built from
                                              sql/schema.sql + sql/seed.sql,
                                              so everything works with zero setup
@@ -219,8 +226,8 @@ def _statements_for_postgres(path: Path) -> list:
     return statements
 
 
-def _database_url():
-    """The PostgreSQL connection string, from the environment or Streamlit secrets.
+def _env_or_secret(name: str) -> str:
+    """A setting from the environment, else from the Streamlit app's secrets.
 
     On Streamlit Community Cloud a secret pasted into the app's settings is not
     guaranteed to be visible as an environment variable, so the app reads
@@ -228,16 +235,42 @@ def _database_url():
     import or the lookup simply fails and the environment variable is the only
     source. An environment variable wins when both are set.
     """
-    dsn = (os.getenv("DATABASE_URL") or "").strip()
-    if dsn:
-        return dsn
+    value = (os.getenv(name) or "").strip()
+    if value:
+        return value
     try:
         import streamlit as st
 
-        dsn = str(st.secrets["DATABASE_URL"]).strip()
+        return str(st.secrets[name]).strip()
     except Exception:
-        return None
-    return dsn or None
+        return ""
+
+
+def _database_url():
+    """The PostgreSQL connection string, or None for the SQLite sample.
+
+    ``ZYRO_DATABASE_URL`` (environment or Streamlit secret) is the read-only
+    login this demo is meant to run on. ``DATABASE_URL`` in the environment is
+    still honoured for local work, where docker-compose.yml sets it.
+
+    A ``DATABASE_URL`` pasted into the Streamlit secrets is deliberately
+    ignored: the public app must not be able to fall back to the shared
+    application login it used to run on.
+    """
+    demo = _env_or_secret("ZYRO_DATABASE_URL")
+    if demo:
+        return demo
+    return (os.getenv("DATABASE_URL") or "").strip() or None
+
+
+def _demo_schema() -> str:
+    """The schema the demo tables live in, when one is configured.
+
+    Only a plain identifier is accepted, because the value is used in a SET
+    statement on the connection.
+    """
+    name = _env_or_secret("ZYRO_DB_SCHEMA")
+    return name if re.fullmatch(r"[a-z_][a-z0-9_]*", name or "") else ""
 
 
 def _dsn_target(dsn: str) -> str:
@@ -308,8 +341,9 @@ class PostgresBackend:
     name = "postgresql"
     placeholder = "%s"
 
-    def __init__(self, dsn: str):
+    def __init__(self, dsn: str, schema: str = ""):
         self.dsn = dsn
+        self.schema = schema
         self._schema_ready = False
         self._verified = False
         self._init_error = ""
@@ -322,6 +356,10 @@ class PostgresBackend:
                 'PostgreSQL backend needs psycopg: pip install "psycopg[binary]"'
             ) from exc
         conn = psycopg.connect(self.dsn, autocommit=autocommit)
+        if self.schema:
+            # Read the demo tables by their plain names even if the login's own
+            # search_path is ever changed.
+            conn.execute(f'SET search_path TO "{self.schema}"')
         if not autocommit:
             # Belt and braces: the database itself refuses writes on this session.
             conn.execute("SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY")
@@ -335,6 +373,12 @@ class PostgresBackend:
         second run inserts nothing and creates nothing.
         """
         if self._schema_ready:
+            return
+        if self.schema:
+            # A dedicated demo schema with a read-only login: the tables are
+            # created and seeded outside the app, and this login may not create
+            # anything. There is nothing to set up.
+            self._schema_ready = True
             return
         try:
             conn = self._connect(autocommit=True)
@@ -380,22 +424,30 @@ class PostgresBackend:
 
     def describe(self) -> dict:
         target = _dsn_target(self.dsn)
+        where = f"{target}, schema {self.schema}" if self.schema else target
+        login = ", through a read-only login" if self.schema else ""
         if self._verified:
             caption = (
-                f"This panel is reading live PostgreSQL at {target} "
-                "(DATABASE_URL), and the last tool call queried that database. "
-                "The bundled SQLite sample is not used."
+                f"This panel is reading live PostgreSQL at {where}{login}, and "
+                "the last tool call queried that database. The bundled SQLite "
+                "sample is not used."
             )
         elif self._init_error:
             caption = (
-                f"This panel reads PostgreSQL at {target} (DATABASE_URL), not the "
-                "bundled SQLite sample. The tables were already there; this "
-                "database did not let the app create them."
+                f"This panel reads PostgreSQL at {where}{login}, not the bundled "
+                "SQLite sample. The tables were already there; this database did "
+                "not let the app create them."
+            )
+        elif self.schema:
+            caption = (
+                f"This panel reads PostgreSQL at {where}{login}, not the bundled "
+                "SQLite sample. The demo tables are created and seeded outside "
+                "the app."
             )
         else:
             caption = (
-                f"This panel reads PostgreSQL at {target} (DATABASE_URL), not the "
-                "bundled SQLite sample. The first tool call creates the schema "
+                f"This panel reads PostgreSQL at {where}, not the bundled "
+                "SQLite sample. The first tool call creates the schema "
                 "and the seed rows only if they are missing."
             )
         return {
@@ -415,7 +467,7 @@ def get_backend():
     global _BACKEND
     if _BACKEND is None:
         dsn = _database_url()
-        _BACKEND = PostgresBackend(dsn) if dsn else SQLiteBackend()
+        _BACKEND = PostgresBackend(dsn, _demo_schema()) if dsn else SQLiteBackend()
     return _BACKEND
 
 

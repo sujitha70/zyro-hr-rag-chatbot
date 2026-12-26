@@ -118,21 +118,90 @@ def test_postgres_statements_are_safe_to_run_twice():
     assert all("--" not in statement for statement in schema + seed)
 
 
-def test_database_url_can_come_from_streamlit_secrets(monkeypatch):
+def test_demo_login_can_come_from_streamlit_secrets(monkeypatch):
     import sys
     import types
 
     monkeypatch.delenv("DATABASE_URL", raising=False)
-    fake = types.SimpleNamespace(secrets={"DATABASE_URL": "postgresql://u:p@db.example:5432/hr"})
+    monkeypatch.delenv("ZYRO_DATABASE_URL", raising=False)
+    fake = types.SimpleNamespace(
+        secrets={"ZYRO_DATABASE_URL": "postgresql://demo:p@db.example:5432/postgres"}
+    )
     monkeypatch.setitem(sys.modules, "streamlit", fake)
-    assert pg_tools._database_url() == "postgresql://u:p@db.example:5432/hr"
+    assert pg_tools._database_url() == "postgresql://demo:p@db.example:5432/postgres"
 
     fake.secrets = {}
     assert pg_tools._database_url() is None
 
-    fake.secrets = {"DATABASE_URL": "postgresql://u:p@db.example:5432/hr"}
-    monkeypatch.setenv("DATABASE_URL", "postgresql://env:p@env.example:5432/hr")
-    assert pg_tools._database_url() == "postgresql://env:p@env.example:5432/hr"
+
+# --------------------------------------------------------------------------
+# The public app must never fall back to the shared application database
+# --------------------------------------------------------------------------
+def test_shared_database_url_in_streamlit_secrets_is_ignored(monkeypatch):
+    import sys
+    import types
+
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("ZYRO_DATABASE_URL", raising=False)
+    fake = types.SimpleNamespace(
+        secrets={"DATABASE_URL": "postgresql://shared:p@db.example:5432/postgres"}
+    )
+    monkeypatch.setitem(sys.modules, "streamlit", fake)
+    assert pg_tools._database_url() is None
+
+
+def test_database_url_in_the_environment_still_works_for_local_work(monkeypatch):
+    import sys
+
+    monkeypatch.delenv("ZYRO_DATABASE_URL", raising=False)
+    monkeypatch.setitem(sys.modules, "streamlit", None)  # import streamlit fails
+    monkeypatch.setenv("DATABASE_URL", "postgresql://zyro:zyro@localhost:5432/zyro_hr")
+    assert pg_tools._database_url() == "postgresql://zyro:zyro@localhost:5432/zyro_hr"
+
+
+def test_the_demo_login_wins_over_the_local_database_url(monkeypatch):
+    import sys
+    import types
+
+    fake = types.SimpleNamespace(secrets={})
+    monkeypatch.setitem(sys.modules, "streamlit", fake)
+    monkeypatch.setenv("DATABASE_URL", "postgresql://zyro:zyro@localhost:5432/zyro_hr")
+    monkeypatch.setenv("ZYRO_DATABASE_URL", "postgresql://demo:p@db.example:5432/postgres")
+    assert pg_tools._database_url() == "postgresql://demo:p@db.example:5432/postgres"
+
+
+def test_demo_schema_only_accepts_a_plain_identifier(monkeypatch):
+    import sys
+    import types
+
+    fake = types.SimpleNamespace(secrets={})
+    monkeypatch.setitem(sys.modules, "streamlit", fake)
+    monkeypatch.setenv("ZYRO_DB_SCHEMA", "zyro_demo")
+    assert pg_tools._demo_schema() == "zyro_demo"
+
+    monkeypatch.setenv("ZYRO_DB_SCHEMA", "zyro_demo; drop schema public")
+    assert pg_tools._demo_schema() == ""
+
+
+def test_a_provisioned_schema_skips_the_setup_step(monkeypatch):
+    # No connection is opened, so an unreachable DSN would fail this test if
+    # ensure_schema ever tried to create tables in a read-only demo schema.
+    backend = pg_tools.PostgresBackend(
+        "postgresql://demo:p@127.0.0.1:1/postgres", schema="zyro_demo"
+    )
+    backend.ensure_schema()
+    assert backend._schema_ready is True
+
+
+def test_read_only_schema_caption_names_the_schema_and_promises_nothing():
+    backend = pg_tools.PostgresBackend(
+        "postgresql://demo:p@db.example:5432/postgres", schema="zyro_demo"
+    )
+    caption = backend.describe()["caption"]
+    assert "zyro_demo" in caption
+    assert "read-only" in caption
+    assert "creates the schema" not in caption
+    assert "demo:p" not in caption
 
 
 def test_database_url_is_none_without_env_or_streamlit(monkeypatch):

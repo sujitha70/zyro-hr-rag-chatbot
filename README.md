@@ -105,16 +105,27 @@ capped at 50 rows. When a real Postgres is used, the connection is also
 opened read-only, so the database refuses writes even if the Python check
 were skipped.
 
-It runs with no database at all. With no `DATABASE_URL` set, it builds a
+It runs with no database at all. With no connection string set, it builds a
 local SQLite copy from `mcp_server/sql/schema.sql` and `seed.sql` (five
-employees, eight policies, ten leave balances). Set `DATABASE_URL` and the
-same code talks to real PostgreSQL instead, creating the tables and the seed
-rows on the first query if the database is empty (re-runnable, so a second
-start adds nothing). On Streamlit Cloud the connection string is read from the
-app's secrets (`DATABASE_URL = "postgresql://..."`) as well as from the
-environment. The demo panel reads its caption from whichever backend
-is live, so it says Postgres only when Postgres is answering. Setup steps are
-in `mcp_server/README.md`. Credentials come from environment variables only.
+employees, eight policies, ten leave balances).
+
+Set `ZYRO_DATABASE_URL` and the same code talks to real PostgreSQL instead. In
+the public demo that is a dedicated read-only login: it can read the three demo
+tables (`employees`, `policies`, `leave_balances`) in its own `zyro_demo`
+schema and nothing else, so the database itself refuses any other table, any
+write, and the rest of the database. `ZYRO_DB_SCHEMA` names that schema. The
+connection string is read from the environment or from the app's secrets
+(`ZYRO_DATABASE_URL = "postgresql://..."`).
+
+For local work, `DATABASE_URL` in the environment is still used
+(`docker-compose.yml` sets it), and there the app creates the tables and the
+seed rows on the first query if the database is empty (re-runnable, so a second
+start adds nothing). A `DATABASE_URL` placed in the Streamlit secrets is
+ignored on purpose: the public app must never connect with a shared application
+login again. The demo panel reads its caption from whichever backend is live,
+so it says Postgres only when Postgres is answering. Setup steps are in
+`mcp_server/README.md`. Credentials come from environment variables and app
+secrets only.
 
 ### 2. Prompt-injection guardrails
 

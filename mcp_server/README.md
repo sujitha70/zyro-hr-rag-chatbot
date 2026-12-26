@@ -57,6 +57,22 @@ psql "$DATABASE_URL" -f mcp_server/sql/schema.sql
 psql "$DATABASE_URL" -f mcp_server/sql/seed.sql
 ```
 
+### 3. The read-only demo login
+
+The public Streamlit demo does not use `DATABASE_URL`. It uses
+`ZYRO_DATABASE_URL`, a login that may only `SELECT` from the three demo tables
+in the `zyro_demo` schema:
+
+```bash
+export ZYRO_DATABASE_URL="postgresql://zyro_demo_reader.<project>:<password>@<pooler-host>:5432/postgres"
+export ZYRO_DB_SCHEMA="zyro_demo"
+```
+
+The tables in that schema are created and seeded outside the app, so with this
+login the app never runs `CREATE TABLE` and never reads anything else in the
+database. Every other schema, including `public` and `app_private`, answers
+"permission denied".
+
 Credentials come from the environment only. Nothing secret is in the repo;
 `docker-compose.yml` uses local demo values.
 

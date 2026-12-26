@@ -20,6 +20,8 @@ _TMP = Path(tempfile.mkdtemp(prefix="zyro-tests-"))
 os.environ["GUARDRAIL_LOG_DIR"] = str(_TMP / "logs")
 os.environ["SAMPLE_DB_PATH"] = str(_TMP / "sample_hr.db")
 os.environ.pop("DATABASE_URL", None)  # tests always use the SQLite sample
+os.environ.pop("ZYRO_DATABASE_URL", None)
+os.environ.pop("ZYRO_DB_SCHEMA", None)
 
 import pytest  # noqa: E402
 
